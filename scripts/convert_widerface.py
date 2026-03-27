@@ -100,7 +100,7 @@ def convert_widerface_to_labelv2(gt_file, img_root, output_file):
 
 if __name__ == "__main__":
     data_root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "retinaface")
-    split_dir = "/tmp/wider_split/wider_face_split"
+    split_dir = os.path.join(data_root, "gt", "wider_face_split")
     
     # Convert train annotations
     print("Converting train annotations...")
