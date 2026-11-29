@@ -1,0 +1,13 @@
+{
+  "tag": "v26_e20",
+  "config": "configs/scrfd/scrfd_v26.py",
+  "checkpoint": "work_dirs/scrfd_v26/epoch_20.pth",
+  "scale": 640,
+  "score_thr": 0.02,
+  "nms_iou": 0.45,
+  "n_images": 3226,
+  "ms_per_img_median": 55.22999999811873,
+  "ap_easy": 0.8622188195592914,
+  "ap_medium": 0.8347545838562025,
+  "ap_hard": 0.6340909781517715
+}

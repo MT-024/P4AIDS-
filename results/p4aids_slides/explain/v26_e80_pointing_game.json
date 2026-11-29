@@ -1,0 +1,43 @@
+{
+  "tag": "v26_e80",
+  "n": 2,
+  "examples": {
+    "crowd": "26--Soldier_Drilling/26_Soldier_Drilling_Soldiers_Drilling_26_262.jpg",
+    "large": "13--Interview/13_Interview_Interview_On_Location_13_569.jpg",
+    "occluded": "2--Demonstration/2_Demonstration_Demonstration_Or_Protest_2_665.jpg"
+  },
+  "chance": 0.033859122467380307,
+  "gradcam": {
+    "n": 2,
+    "acc": 1.0,
+    "by_stride": {
+      "8": {
+        "n": 1,
+        "acc": 1.0
+      },
+      "16": {
+        "n": 1,
+        "acc": 1.0
+      }
+    }
+  },
+  "hirescam": {
+    "n": 2,
+    "acc": 1.0,
+    "by_stride": {
+      "8": {
+        "n": 1,
+        "acc": 1.0
+      },
+      "16": {
+        "n": 1,
+        "acc": 1.0
+      }
+    }
+  },
+  "occlusion": {
+    "n": 0,
+    "acc": NaN,
+    "by_stride": {}
+  }
+}

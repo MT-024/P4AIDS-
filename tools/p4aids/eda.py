@@ -71,8 +71,7 @@ def augmentation_figure(path_out):
         for b in r['gt_bboxes']:
             ax.add_patch(plt.Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1],
                                        fill=False, color='lime', lw=1))
-        ax.set_title(f'Sau tăng cường: {len(r["gt_bboxes"])} mặt, 640×640',
-                     loc='left')
+        ax.set_title(f'Tăng cường: {len(r["gt_bboxes"])} mặt', loc='left')
     for ax in axes:
         ax.axis('off')
     S.save(fig, path_out)

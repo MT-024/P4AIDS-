@@ -1,0 +1,11 @@
+{
+  "n_images": 1500,
+  "n_faces": 11061,
+  "share_small_lt16": 0.524907332067625,
+  "atss_zero_pos_small": 0.2554254219772649,
+  "stal_zero_pos_small": 0.0,
+  "atss_zero_pos_all": 0.13407467679233342,
+  "stal_zero_pos_all": 0.0,
+  "atss_total_pos": 35696,
+  "stal_total_pos": 46129
+}

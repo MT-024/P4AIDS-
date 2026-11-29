@@ -102,7 +102,7 @@ def main():
     print(tab.to_string())
     print(json.dumps(summary, indent=2))
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 3.6))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.2))
     x = np.arange(len(tab))
     for ax, (col_a, col_s, title, ylab) in zip(axes, [
             ('atss_mean_pos', 'stal_mean_pos', 'Số anchor dương trung bình',
@@ -112,11 +112,12 @@ def main():
         ax.bar(x - .2, tab[col_a], .4, color=S.GREY, label='ATSS (baseline)')
         ax.bar(x + .2, tab[col_s], .4, color=S.ORANGE, label='STAL (V26)')
         ax.set_xticks(x)
-        ax.set_xticklabels(tab.bin.astype(str))
-        ax.set(xlabel='Kích thước mặt trên ảnh huấn luyện 640×640 (px)',
+        ax.set_xticklabels(tab.bin.astype(str), rotation=30)
+        ax.set(xlabel='Kích thước mặt trên ảnh 640×640 (px)',
                ylabel=ylab)
         ax.set_title(title, loc='left')
-        ax.legend(frameon=False)
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.3)
+        ax.legend(frameon=False, ncol=2, loc='upper left')
     S.save(fig, osp.join(out, 'assigner_by_size.png'))
 
 

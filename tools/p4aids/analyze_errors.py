@@ -10,6 +10,7 @@ Example:
 """
 import argparse
 import json
+import os
 import os.path as osp
 
 import numpy as np
@@ -174,8 +175,10 @@ def main():
         ax.tick_params(axis='x', rotation=30)
         ax.legend(frameon=False, fontsize=9)
     axes[0].set_ylabel('Recall')
-    fig.suptitle('Recall theo thuộc tính, cùng nhóm kích thước (nhóm n ≥ 30)',
-                 x=0.01, y=1.06, ha='left', fontweight='bold')
+    if float(os.environ.get('P4AIDS_FIG_SCALE', '1')) == 1:
+        fig.suptitle('Recall theo thuộc tính, cùng nhóm kích thước '
+                     '(nhóm n ≥ 30)', x=0.01, y=1.06, ha='left',
+                     fontweight='bold')
     S.save(fig, osp.join(out, f'{args.tag}_recall_attr_by_size.png'))
 
     frac = lvl.div(lvl.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)

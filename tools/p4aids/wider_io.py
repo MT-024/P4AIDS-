@@ -11,7 +11,8 @@ VAL_GT_TXT = osp.join(DATA_RAW, 'wider_face_split', 'wider_face_val_bbx_gt.txt')
 TRAIN_GT_TXT = osp.join(DATA_RAW, 'wider_face_split',
                         'wider_face_train_bbx_gt.txt')
 VAL_MAT_DIR = osp.join(ROOT, 'data', 'retinaface', 'val', 'gt')
-RESULTS = osp.join(ROOT, 'results', 'p4aids')
+RESULTS = os.environ.get('P4AIDS_RESULTS',
+                         osp.join(ROOT, 'results', 'p4aids'))
 
 ATTR_NAMES = ['blur', 'expression', 'illumination', 'invalid', 'occlusion',
               'pose']
