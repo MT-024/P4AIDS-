@@ -1,0 +1,56 @@
+\section{Kết quả}\label{sec:results}
+
+\subsection{So sánh ba biến thể}\label{sec:compare}
+\tab{tab:variants} tổng hợp kết quả huấn luyện của ba biến thể (số liệu ghi trên W\&B ở epoch 80) cùng chi phí suy luận nhóm đo lại. \fig{fig:train_map} là mAP trên tập val trong suốt quá trình huấn luyện.
+
+\begin{table}[H]
+\centering
+\caption{Ba biến thể sau 80 epoch. mAP và recall kiểu VOC trên toàn bộ khuôn mặt hợp lệ của tập val, ghi lúc huấn luyện. GFLOPs ở đầu vào 640$\times$640; độ trễ đo trên RTX 3050 Laptop, batch 1, không tính NMS.}
+\label{tab:variants}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Biến thể & mAP & Recall & Loss train & Tham số (M) & GFLOPs & Độ trễ (ms)\\
+\midrule
+Baseline (SCRFD-10G) & 0,6264 & 0,697 & 0,5879 & %BASEROW
+SE & 0,6232 & 0,696 & 0,5810 & %SEROW
+\textbf{V26} & \textbf{0,6697} & \textbf{0,747} & 0,7166 & %V26ROW
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{train_map}
+\caption{mAP trên tập val theo số bước huấn luyện (đánh giá mỗi 10 epoch). Nguồn: log W\&B của nhóm.}
+\label{fig:train_map}
+\end{figure}
+
+\paragraph{V26 tốt hơn rõ rệt; SE không giúp.} V26 hơn baseline 0,043 mAP và 0,05 recall, và dẫn đầu ở mọi lần đánh giá trong quá trình huấn luyện (\fig{fig:train_map}), không chỉ ở epoch cuối. SE thấp hơn baseline 0,003 mAP. Mỗi biến thể chỉ chạy một lần nên nhóm không có khoảng tin cậy. Đường của SE nằm dưới baseline ở giữa quá trình huấn luyện rồi gần như trùng ở cuối; mức chênh cuối cùng 0,003 quá nhỏ để tách khỏi dao động giữa các lần chạy, nên kết luận an toàn là \emph{SE không cải thiện}, không phải ``SE làm kém đi''. Mức chênh 0,043 của V26 lớn hơn hẳn và ổn định suốt quá trình huấn luyện.
+
+\paragraph{Loss train không so sánh được giữa các biến thể.} Baseline và SE có loss train thấp hơn V26 (0,59 so với 0,72), nhưng điều này \emph{không} có nghĩa là hai mô hình đó học thuộc dữ liệu (overfitting). Ba biến thể dùng hàm mất mát khác nhau: V26 dùng CIoU (có thêm số hạng phạt tỉ lệ khung hình, luôn $\ge$ DIoU) và ProgLoss nhân mất mát phân loại lên tới 1,5 lần ở cuối quá trình huấn luyện. Hai con số loss vì vậy đo hai đại lượng khác nhau. Cả ba đường mAP trên val đều còn tăng ở epoch 80, nên cũng không có dấu hiệu overfitting; đúng hơn là cả ba mô hình đều \emph{chưa huấn luyện đủ}.
+
+\paragraph{Chi phí suy luận như nhau.} V26 chỉ đổi cách huấn luyện, nên có đúng số tham số, FLOPs và độ trễ của baseline. SE thêm 0,03 triệu tham số (+0,7\%) và FLOPs gần như không đổi, nhưng chậm hơn vì mỗi khối SE thêm một bước pooling toàn cục và hai lớp fully-connected tuần tự. Với khoảng %V26MS ms một ảnh 640 trên GPU laptop phổ thông, cả ba đều đạt yêu cầu thời gian thực. Thời gian huấn luyện ghi trên W\&B (149 phút cho V26 so với 242 phút cho baseline) vì vậy không đến từ mô hình; nhiều khả năng do GPU dùng chung của phòng máy có tải khác nhau giữa các lần chạy.
+
+\subsection{Kiểm tra tái lập}
+Từ checkpoint V26 epoch 80 và pipeline suy luận của nhóm, mAP kiểu VOC tính lại là 0,6698 và recall 0,7470, khớp với 0,6697 và 0,747 ghi trên W\&B. Bộ tính AP theo giao thức WIDER FACE của nhóm (viết lại dạng vector để chạy nhanh trên Windows) cho kết quả trùng khớp tuyệt đối với mã gốc trên 900 lượt ảnh đối chiếu.
+
+\subsection{AP theo giao thức WIDER FACE}
+\tab{tab:wider} là kết quả của V26 theo giao thức chính thức. AP ở đây cao hơn mAP của \tab{tab:variants} vì giao thức WIDER FACE bỏ qua các khuôn mặt nằm ngoài từng nhóm độ khó (phần lớn là khuôn mặt cực nhỏ), còn mAP lúc huấn luyện tính trên mọi khuôn mặt hợp lệ. So với SCRFD-10G gốc huấn luyện 640 epoch~\cite{scrfd}, V26 sau 80 epoch (một phần tám thời gian) thấp hơn khoảng 3 điểm AP ở cả ba nhóm.
+
+\begin{table}[H]
+\centering
+\caption{AP trên WIDER FACE val theo giao thức chính thức, suy luận một tỉ lệ 640.}
+\label{tab:wider}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Mô hình & Epoch & Easy & Medium & Hard\\
+\midrule
+SCRFD-10G (bài báo gốc~\cite{scrfd}) & 640 & 0,952 & 0,939 & 0,831\\
+V26 (nhóm) & 80 & %WIDERROW
+\bottomrule
+\end{tabular}
+\end{table}
+
+%EPOCHS
+
+%INFER

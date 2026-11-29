@@ -1,0 +1,67 @@
+\section{Dữ liệu}\label{sec:data}
+
+\subsection{Bộ dữ liệu WIDER FACE}
+WIDER FACE~\cite{wider} gồm 32.203 ảnh và 393.703 khuôn mặt được gán nhãn thủ công, thuộc 61 loại sự kiện (diễu hành, biểu tình, thể thao, giao thông\dots). Dữ liệu chia theo tỉ lệ 40/10/50 cho train, validation và test; nhãn tập test không công khai. Mỗi khuôn mặt có một hộp bao $(x, y, w, h)$ và sáu thuộc tính: độ mờ, biểu cảm, chiếu sáng, hợp lệ, che khuất và tư thế. Các khuôn mặt của tập val được xếp vào ba nhóm độ khó Easy, Medium và Hard theo tỉ lệ phát hiện của các bộ phát hiện tham chiếu. \fig{fig:wider} minh họa sự đa dạng về tỉ lệ, tư thế và mật độ.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{wider_preview}
+\caption{Một số ảnh trong WIDER FACE. Nguồn: trang WIDER FACE.}
+\label{fig:wider}
+\end{figure}
+
+\subsection{Khám phá dữ liệu}
+Nhóm dùng tập train (12.880 ảnh, 159.420 khuôn mặt) để huấn luyện và tập val (3.226 ảnh, 39.708 khuôn mặt) để đánh giá. \tab{tab:eda} và \fig{fig:eda} tóm tắt những đặc điểm ảnh hưởng trực tiếp đến thiết kế mô hình:
+\begin{itemize}
+\item \textbf{Khuôn mặt rất nhỏ.} Trung vị kích thước $\sqrt{wh}$ chỉ 17,9 pixel trên ảnh gốc; 46\% khuôn mặt nhỏ hơn 16 pixel và 10\% nhỏ hơn 7 pixel. Đây là lý do SCRFD đặt anchor 16 pixel ở stride 8 và là động lực cho STAL.
+\item \textbf{Mật độ chênh lệch lớn.} Trung vị là 3 khuôn mặt mỗi ảnh, nhưng có ảnh tới 1.968 khuôn mặt (train) và 709 (val). Khoảng 35\% ảnh chỉ có một khuôn mặt, 4\% ảnh có hơn 50.
+\item \textbf{Nhiều yếu tố gây khó.} 60\% khuôn mặt bị đánh dấu mờ nặng, 40\% bị che (một phần hoặc nhiều), 4\% có tư thế bất thường và 6\% chiếu sáng cực đoan.
+\item \textbf{Train và val cùng phân phối.} Tỉ lệ kích thước và thuộc tính giữa hai tập gần như trùng nhau, nên val là ước lượng hợp lý cho dữ liệu cùng nguồn.
+\item \textbf{Nhãn cần làm sạch.} 2.984 khuôn mặt bị đánh dấu không hợp lệ và 38 hộp có chiều rộng hoặc cao bằng 0; các hộp này được gắn cờ bỏ qua khi huấn luyện và bị loại khi phân tích lỗi.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Thống kê WIDER FACE dùng trong bài (khuôn mặt hợp lệ).}
+\label{tab:eda}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Train & Val\\
+\midrule
+Số ảnh & 12.880 & 3.226\\
+Số khuôn mặt & 159.420 & 39.708\\
+Kích thước $\sqrt{wh}$: P10 / trung vị / P90 (px) & 7,3 / 17,9 / 66,4 & 7,0 / 17,9 / 67,8\\
+Tỉ lệ mặt $<16$ px & 45,4\% & 45,8\%\\
+Mờ nặng / che khuất (một phần + nhiều) & 60,4\% / 40,0\% & 59,8\% / 40,1\%\\
+Khuôn mặt tính trong Easy / Medium / Hard & -- & 7.211 / 13.319 / 31.958\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{eda/eda_sizes}
+\caption{Phân bố kích thước khuôn mặt (trái) và số khuôn mặt trên mỗi ảnh (phải).}
+\label{fig:eda}
+\end{figure}
+
+\subsection{Tiền xử lý và tăng cường dữ liệu}\label{sec:prep}
+\paragraph{Chuẩn bị nhãn.} Nhãn gốc dạng $(x, y, w, h)$ kèm thuộc tính được chuyển sang định dạng \texttt{labelv2} của SCRFD (\texttt{scripts/convert\_widerface.py}): mỗi ảnh một dòng tiêu đề (đường dẫn, kích thước) và mỗi khuôn mặt một dòng $(x_1, y_1, x_2, y_2)$. Hộp bị đánh dấu không hợp lệ hoặc có kích thước 0 được gắn cờ \emph{ignore}: chúng không được dùng làm mẫu dương khi huấn luyện.
+
+\paragraph{Tăng cường khi huấn luyện.} Mỗi ảnh đi qua chuỗi biến đổi sau (\fig{fig:aug}):
+\begin{enumerate}
+\item \textbf{RandomSquareCrop}: cắt một hình vuông có cạnh bằng cạnh ngắn của ảnh nhân với một hệ số chọn ngẫu nhiên trong $\{0{,}3; 0{,}45; \dots; 2{,}0\}$. Hệ số nhỏ phóng to khuôn mặt, hệ số lớn hơn 1 đệm thêm viền và thu nhỏ khuôn mặt; chỉ giữ khuôn mặt có tâm nằm trong vùng cắt. Đây là bước ``tái phân bổ mẫu'' của SCRFD: nó tạo thêm khuôn mặt nhỏ cho stride 8.
+\item \textbf{Resize} về 640$\times$640.
+\item \textbf{RandomFlip} ngang với xác suất 0,5.
+\item \textbf{PhotoMetricDistortion}: thay đổi ngẫu nhiên độ sáng ($\pm32$), độ tương phản và độ bão hòa ($\times[0{,}5; 1{,}5]$), sắc độ ($\pm18$).
+\item \textbf{Normalize}: chuyển BGR sang RGB, trừ 127,5 và chia 128.
+\end{enumerate}
+
+\paragraph{Khi suy luận.} Ảnh được thu nhỏ để vừa khung 640$\times$640, giữ nguyên tỉ lệ, đệm 0 phần còn lại, rồi chuẩn hóa như trên. Hộp dự đoán được chia lại cho hệ số thu nhỏ để về tọa độ ảnh gốc.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{eda/augmentation}
+\caption{Một ảnh val trước và sau ba lần tăng cường ngẫu nhiên. Cùng một ảnh có thể cho khuôn mặt lớn hơn (cắt hẹp) hoặc nhỏ hơn (cắt rộng, có viền đệm).}
+\label{fig:aug}
+\end{figure}

@@ -1,0 +1,50 @@
+\section{Phương pháp}\label{sec:method}
+
+\subsection{Baseline: SCRFD-10G}
+SCRFD-10G là bộ phát hiện một giai đoạn dùng anchor, khoảng 10 GFLOPs ở đầu vào 640$\times$640 (\fig{fig:tradeoff}). Ba biến thể trong bài dùng chung kiến trúc này:
+\begin{itemize}
+\item \textbf{Backbone} ResNetV1e với BasicBlock, số khối (3, 4, 2, 3) và số kênh (56, 88, 88, 224) cho bốn tầng, là kết quả tìm kiến trúc của SCRFD.
+\item \textbf{Neck} PAFPN~\cite{fpn}, ba đầu ra 56 kênh ở stride 8, 16 và 32.
+\item \textbf{Head} dùng chung trọng số cho cả ba mức: ba lớp tích chập 80 kênh với Group Norm, nhánh phân loại và hồi quy dùng chung đặc trưng. Mỗi vị trí có hai anchor vuông; kích thước gốc 16, 64 và 256 pixel cho stride 8, 16, 32, nhân với hệ số 1 và 2.
+\item \textbf{Hàm mất mát}: Quality Focal Loss~\cite{gfl} cho điểm phân loại (nhãn mềm bằng IoU), DIoU~\cite{diou} (trọng số 2) cho hộp bao.
+\item \textbf{Gán nhãn} ATSS~\cite{atss}: với mỗi khuôn mặt, lấy 9 anchor gần tâm nhất ở mỗi mức, đặt ngưỡng IoU bằng trung bình cộng độ lệch chuẩn của các ứng viên, và chỉ giữ anchor có tâm nằm trong hộp.
+\item \textbf{Lịch học}: SGD, lr 0,01, momentum 0,9, weight decay $5\cdot10^{-4}$, warm-up tuyến tính 1.500 bước, giảm lr tại epoch 55 và 68.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{scrfd_tradeoff}
+\caption{Đánh đổi giữa AP (WIDER FACE val, Hard) và FLOPs của các bộ phát hiện khuôn mặt. Nguồn: \cite{scrfd}.}
+\label{fig:tradeoff}
+\end{figure}
+
+\subsection{Biến thể SE}
+Biến thể SE giữ nguyên mọi thứ, chỉ chèn một khối Squeeze-and-Excitation~\cite{senet} vào cuối mỗi BasicBlock của backbone (\fig{fig:se}). Khối SE nén mỗi kênh thành một số bằng global average pooling, đưa qua hai lớp fully-connected (tỉ lệ nén $r=16$, ReLU rồi sigmoid) để được trọng số $s\in(0,1)^C$, rồi nhân lại vào bản đồ đặc trưng: $\tilde U_c = s_c U_c$. Ý tưởng là để mạng tự tăng các kênh mang tín hiệu khuôn mặt và giảm các kênh chứa nền.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.42\linewidth]{se_block}
+\caption{Khối Residual (trái) và SE-ResNet (phải). Nguồn: \cite{senet}.}
+\label{fig:se}
+\end{figure}
+
+\subsection{Biến thể V26}
+V26 giữ nguyên kiến trúc của baseline và thay bốn thành phần huấn luyện, lấy ý tưởng từ YOLO26~\cite{yolo26}. Vì kiến trúc không đổi, số tham số và FLOPs của V26 bằng đúng baseline.
+
+\paragraph{STAL (Small-Target-Aware Label Assignment).} Với khuôn mặt rất nhỏ, ngưỡng IoU của ATSS có thể loại gần hết anchor ứng viên, khiến khuôn mặt đó không có mẫu dương nào và không đóng góp gradient. STAL chạy ATSS như cũ, rồi với mỗi khuôn mặt có diện tích dưới $\tau_s = 256$ pixel$^2$ (khoảng 16$\times$16) mà có ít hơn $K_{\min}=3$ anchor dương, nó gán thêm các anchor có tâm gần nhất (chưa thuộc khuôn mặt khác) cho đến đủ 3:
+\begin{equation}
+\mathrm{Pos}_{\text{STAL}}(g)=\begin{cases}
+\mathrm{Pos}_{\text{ATSS}}(g) & \text{nếu } \mathrm{area}(g)\ge\tau_s \text{ hoặc } |\mathrm{Pos}_{\text{ATSS}}(g)|\ge K_{\min},\\
+\mathrm{Pos}_{\text{ATSS}}(g)\cup\mathrm{TopK}_{\text{gần}}\big(g,\,K_{\min}-|\mathrm{Pos}_{\text{ATSS}}(g)|\big) & \text{ngược lại.}
+\end{cases}
+\end{equation}
+
+\paragraph{ProgLoss (cân bằng mất mát theo tiến độ).} Gọi $t\in[0,1]$ là tỉ lệ số epoch đã qua. Mất mát phân loại được nhân $1+0{,}5\,t$ và mất mát hộp bao được nhân $1+0{,}5\,(1-t)$. Đầu quá trình huấn luyện, mô hình ưu tiên định vị hộp; cuối quá trình, ưu tiên điểm phân loại.
+
+\paragraph{CIoU thay DIoU.} DIoU phạt IoU và khoảng cách tâm; CIoU~\cite{diou} thêm một số hạng phạt chênh lệch tỉ lệ khung hình giữa hộp dự đoán và nhãn:
+\begin{equation}
+\mathcal{L}_{\text{CIoU}} = 1-\mathrm{IoU}+\frac{\rho^2(\mathbf b,\mathbf b^{gt})}{c^2}+\alpha v,\qquad
+v=\frac{4}{\pi^2}\Big(\arctan\frac{w^{gt}}{h^{gt}}-\arctan\frac{w}{h}\Big)^2 .
+\end{equation}
+
+\paragraph{Lịch học cosine.} Sau cùng warm-up 1.500 bước, lr giảm theo đường cosine~\cite{sgdr} từ 0,01 xuống 1\% giá trị ban đầu, thay cho hai bước giảm đột ngột của baseline.

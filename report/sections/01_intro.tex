@@ -1,0 +1,24 @@
+\section{Giới thiệu}
+
+\subsection{Động lực}
+Phát hiện khuôn mặt là bước đầu tiên của nhiều hệ thống: nhận dạng, đếm người, phân tích biểu cảm, giám sát tài xế. Mô hình phải trả về một hộp bao cho mỗi khuôn mặt trong ảnh, đủ nhanh để chạy thời gian thực và đủ nhạy với khuôn mặt nhỏ, mờ hoặc bị che. Trên WIDER FACE~\cite{wider}, phần lớn khuôn mặt nhỏ hơn 30 pixel, nên khó nhất là đạt recall cao ở nhóm \emph{Hard} mà không tăng chi phí tính toán.
+
+SCRFD~\cite{scrfd} là họ mô hình một giai đoạn được thiết kế cho đúng bài toán này: phân bổ lại tính toán giữa backbone, neck và head, và phân bổ lại mẫu huấn luyện cho khuôn mặt nhỏ. Bài tập lớn này xây dựng một pipeline Deep Learning hoàn chỉnh quanh SCRFD-10G: tiền xử lý và tăng cường dữ liệu, huấn luyện ba biến thể, đánh giá theo giao thức chuẩn, giải thích mô hình và phân tích lỗi.
+
+\subsection{Câu hỏi nghiên cứu}
+\begin{description}[leftmargin=1.2cm,labelwidth=1cm]
+\item[\RQ1] Với cùng 80 epoch huấn luyện, biến thể nào trong ba biến thể (baseline, SE, V26) phát hiện khuôn mặt tốt nhất, và chi phí suy luận của chúng khác nhau thế nào?
+\item[\RQ2] Mô hình dựa vào vùng ảnh nào khi phát hiện một khuôn mặt, và vì sao cách gán nhãn STAL của V26 lại giúp khuôn mặt nhỏ?
+\item[\RQ3] Mô hình tốt nhất bỏ sót những khuôn mặt nào: nhỏ, mờ, bị che hay nghiêng?
+\end{description}
+
+\subsection{Đóng góp}
+\begin{itemize}
+\item Pipeline SCRFD trên MMDetection: chuyển đổi nhãn, tăng cường dữ liệu, ba cấu hình huấn luyện và công cụ đánh giá có thể chạy lại (\S\ref{sec:data}--\S\ref{sec:setup}).
+\item Đánh giá theo giao thức chính thức Easy/Medium/Hard của WIDER FACE cho mô hình V26 qua 8 checkpoint, cùng thử nghiệm độ phân giải và ngưỡng NMS khi suy luận, đo tham số, FLOPs và độ trễ trên GPU phổ thông (\S\ref{sec:results}).
+\item Giải thích mô hình bằng bốn cách bổ sung cho nhau: phân tích số anchor dương mà STAL thêm vào, Grad-CAM theo từng mức FPN, bản đồ che khuất (occlusion) cho từng phát hiện, và kiểm tra pointing game để đo độ tin cậy của bản đồ (\S\ref{sec:explain}).
+\item Phân tích lỗi theo kích thước và theo thuộc tính của WIDER FACE, có kiểm soát kích thước khuôn mặt (\S\ref{sec:errors}).
+\end{itemize}
+
+\subsection{Phạm vi}
+Mỗi biến thể được huấn luyện một lần, 80 epoch thay vì 640 epoch như bài báo gốc, do giới hạn thời gian dùng GPU. Nhãn của tập test WIDER FACE không công khai, nên mọi kết quả đều đo trên tập validation (3.226 ảnh). Chỉ các checkpoint của V26 được lưu lại; baseline và SE chỉ có số liệu ghi trong quá trình huấn luyện (W\&B). Vì vậy phần đánh giá theo Easy/Medium/Hard, giải thích và phân tích lỗi được làm trên V26, còn so sánh ba biến thể dùng mAP ghi lúc huấn luyện và chi phí suy luận đo lại.

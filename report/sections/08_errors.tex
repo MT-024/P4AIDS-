@@ -1,0 +1,65 @@
+\section{Phân tích lỗi}\label{sec:errors}
+Phần này trả lời \RQ3 trên mô hình V26 epoch 80, suy luận ở 640. Một khuôn mặt hợp lệ được tính là \emph{phát hiện được} nếu có một dự đoán với điểm $\ge 0{,}5$ khớp với nó theo IoU $\ge 0{,}5$ (mỗi dự đoán khớp tối đa một khuôn mặt). Tập val có 39.112 khuôn mặt hợp lệ.
+
+\subsection{Chọn ngưỡng điểm}
+\tab{tab:ops} cho thấy đánh đổi quen thuộc: hạ ngưỡng từ 0,5 xuống 0,3 tăng recall thêm 13 điểm nhưng số dự đoán sai tăng gần 8 lần. Ở ngưỡng 0,5 mô hình gần như chỉ báo đúng (precision 0,95) nhưng tìm được khoảng một nửa số khuôn mặt. Một phần các ``dự đoán sai'' thực ra là khuôn mặt rất nhỏ mà người gán nhãn bỏ qua, nên precision thực tế còn cao hơn số trong bảng.
+
+\begin{table}[H]
+\centering
+\caption{Recall và precision của V26 (epoch 80) trên toàn bộ khuôn mặt hợp lệ của tập val theo ngưỡng điểm.}
+\label{tab:ops}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Ngưỡng & Recall & Precision & Phát hiện đúng & Dự đoán sai\\
+\midrule
+0,3 & 0,648 & 0,739 & 25.328 & 8.947\\
+0,4 & 0,593 & 0,877 & 23.212 & 3.260\\
+\textbf{0,5} & \textbf{0,517} & \textbf{0,947} & 20.239 & 1.123\\
+0,6 & 0,417 & 0,984 & 16.312 & 273\\
+0,7 & 0,304 & 0,996 & 11.871 & 42\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Kích thước quyết định gần như tất cả}
+\fig{fig:recall_size} và \tab{tab:recall_in} cho thấy recall tăng đều theo kích thước khuôn mặt. Đo trên ảnh đầu vào 640 (kích thước mà mô hình thực sự nhìn thấy), mô hình chỉ tìm được 15\% khuôn mặt nhỏ hơn 8 pixel và 58\% khuôn mặt 8--16 pixel, trong khi khuôn mặt từ 32 pixel trở lên được tìm thấy gần 90\%. Hai nhóm dưới 16 pixel chiếm 65\% số khuôn mặt của tập val, nên phần lớn số khuôn mặt bị bỏ sót nằm ở đây.
+
+\begin{table}[H]
+\centering
+\caption{Recall (ngưỡng 0,5) theo kích thước khuôn mặt trên ảnh đầu vào 640.}
+\label{tab:recall_in}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Kích thước (px) & $<8$ & 8--16 & 16--32 & 32--64 & 64--128 & 128--256 & $\ge256$\\
+\midrule
+Số khuôn mặt & 14.076 & 11.527 & 7.939 & 3.723 & 1.330 & 431 & 86\\
+Recall & 0,150 & 0,580 & 0,811 & 0,886 & 0,923 & 0,912 & 0,930\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{errors/v26_e80_recall_by_size}
+\caption{Recall theo kích thước khuôn mặt trên ảnh gốc.}
+\label{fig:recall_size}
+\end{figure}
+
+\subsection{Mờ, che khuất và tư thế khi đã cố định kích thước}
+Thoạt nhìn, khuôn mặt mờ nặng có recall 0,32 so với 0,87 của khuôn mặt rõ, và khuôn mặt bị che nhiều chỉ 0,18. Nhưng các nhóm này cũng nhỏ hơn hẳn: trung vị kích thước của khuôn mặt mờ nặng là 12 pixel, của khuôn mặt rõ là 72 pixel. Vì vậy cần so sánh trong cùng nhóm kích thước (\fig{fig:attr}):
+\begin{itemize}
+\item \textbf{Che khuất} gây hại thật sự ở mọi kích thước. Với khuôn mặt 40--80 pixel, recall giảm từ 0,94 (không che) xuống 0,76 (che một phần) và 0,51 (che nhiều). Ngay cả khuôn mặt lớn hơn 160 pixel mà bị che nhiều cũng chỉ được tìm thấy 57\%.
+\item \textbf{Tư thế} bất thường (nghiêng mạnh, quay lưng) giảm recall 33--49 điểm ở mọi nhóm kích thước từ 20 pixel trở lên.
+\item \textbf{Độ mờ} phần lớn là hệ quả của kích thước: ở nhóm dưới 20 pixel, khuôn mặt rõ và mờ nặng có recall như nhau. Chỉ khi khuôn mặt đã đủ lớn (từ 20 pixel) thì mờ nặng mới kéo recall xuống còn 0,49--0,63, so với 0,88--0,94 của khuôn mặt rõ.
+\item Chiếu sáng cực đoan và biểu cảm phóng đại không làm giảm recall trong dữ liệu này (recall 0,66 và 0,82, cao hơn mức chung), vì các khuôn mặt mang nhãn này thường lớn hơn trung bình.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{errors/v26_e80_recall_attr_by_size}
+\caption{Recall theo độ mờ, che khuất và tư thế trong từng nhóm kích thước (chỉ vẽ nhóm có ít nhất 30 khuôn mặt).}
+\label{fig:attr}
+\end{figure}
+
+\subsection{Các ca sai điển hình}
+Tổng hợp lại, mô hình bỏ sót chủ yếu ba nhóm: (1) khuôn mặt dưới khoảng 10 pixel trên ảnh đầu vào, thường là đám đông ở xa; (2) khuôn mặt bị che nhiều, kể cả khi lớn; (3) khuôn mặt nghiêng hoặc quay đi. Nhóm (1) là giới hạn của độ phân giải đầu vào: \S\ref{sec:infer} cho thấy tăng độ phân giải khi suy luận tăng AP Hard rõ rệt. Nhóm (2) và (3) đòi hỏi dữ liệu và tăng cường dữ liệu tốt hơn (ví dụ che ngẫu nhiên khi huấn luyện), không phải chỉ thay đổi bước suy luận.

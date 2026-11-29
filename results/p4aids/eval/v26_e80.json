@@ -1,0 +1,10 @@
+{
+  "tag": "v26_e80",
+  "scale": 640,
+  "nms_iou": 0.45,
+  "ap_easy": 0.9189660764859968,
+  "ap_medium": 0.9055013904941079,
+  "ap_hard": 0.7990570377581363,
+  "official_check_images": 900,
+  "official_check_max_diff": 0.0
+}

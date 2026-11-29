@@ -1,0 +1,19 @@
+\section{Thiết lập thực nghiệm}\label{sec:setup}
+
+\subsection{Huấn luyện}
+Ba biến thể được huấn luyện 80 epoch trên 12.880 ảnh train, batch 16, trên một GPU NVIDIA RTX 5090 dùng chung của phòng máy, với cùng pipeline tăng cường dữ liệu (\S\ref{sec:prep}). Mỗi biến thể chạy một lần. Trong lúc huấn luyện, cứ 10 epoch mô hình được đánh giá trên tập validation bằng mAP kiểu PASCAL VOC (IoU 0,5) trên toàn bộ khuôn mặt, và số liệu được ghi lên Weights \& Biases. Chỉ các checkpoint của V26 (epoch 10, 20, \dots, 80) được giữ lại.
+
+\subsection{Giao thức đánh giá}
+\begin{itemize}
+\item \textbf{mAP lúc huấn luyện} (cả ba biến thể): mAP kiểu VOC trên toàn bộ khuôn mặt hợp lệ của tập val, như ghi trong W\&B. Số này dùng để so ba biến thể với nhau.
+\item \textbf{AP theo giao thức WIDER FACE} (V26): mỗi khuôn mặt thuộc nhóm Easy, Medium hoặc Hard; Medium chứa Easy, Hard chứa cả hai. Khuôn mặt ngoài nhóm được bỏ qua (không tính là bỏ sót, phát hiện trùng với chúng không tính là sai). Đường precision--recall được dựng trên 1.000 ngưỡng điểm, IoU 0,5. Đây là giao thức của bộ công cụ đánh giá chính thức, dùng lại trong mã của SCRFD.
+\item \textbf{Suy luận}: ảnh được thu nhỏ để vừa khung 640$\times$640 (giữ tỉ lệ) và đệm phần còn lại, ngưỡng điểm 0,02, NMS với IoU 0,45. Các thử nghiệm thay đổi độ phân giải (960, 1280) và ngưỡng NMS (0,3; 0,6) chỉ đổi đúng một tham số mỗi lần.
+\item \textbf{Chi phí}: số tham số và FLOPs đo bằng \texttt{mmcv} ở đầu vào 640$\times$640; độ trễ là trung vị của 100 lần chạy backbone+neck+head (sau 20 lần khởi động) với batch 1, trên GPU laptop RTX 3050 6 GB, PyTorch 1.12, CUDA 11.3. Thời gian NMS và đọc ảnh không tính vào độ trễ này.
+\end{itemize}
+
+\subsection{Metric}
+\begin{itemize}
+\item \textbf{AP} (Average Precision): diện tích dưới đường precision--recall. Đây là metric chính, vì bài toán phát hiện cần cả hai: tìm đủ khuôn mặt (recall) và không báo nhầm (precision), và AP không phụ thuộc vào một ngưỡng điểm cố định.
+\item \textbf{Recall và precision tại một ngưỡng điểm} (mặc định 0,5), ghép phát hiện với nhãn theo IoU $\ge$ 0,5, mỗi nhãn ghép tối đa một lần. Dùng trong phân tích lỗi vì cho biết cụ thể khuôn mặt nào bị bỏ sót.
+\item \textbf{GFLOPs, số tham số, độ trễ (ms) và FPS}, cho yêu cầu thời gian thực.
+\end{itemize}

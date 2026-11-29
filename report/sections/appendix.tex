@@ -1,0 +1,25 @@
+\section{Phân công}
+\begin{table}[H]
+\centering
+\caption{Phân công công việc. \textcolor{todo}{[Cả nhóm xác nhận lại trước khi nộp.]}}
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Thành viên & Công việc chính\\
+\midrule
+Đoàn Mạnh Tất (2313074) & Dữ liệu: tải và chuyển đổi nhãn, khám phá dữ liệu, minh họa tăng cường; phân tích lỗi theo kích thước và thuộc tính (\S\ref{sec:data}, \S\ref{sec:errors}).\\
+Ngô Quang Tân (2313052) & Đánh giá: giao thức WIDER FACE Easy/Medium/Hard, đánh giá theo epoch, thử nghiệm độ phân giải và NMS, đo tham số, FLOPs, độ trễ (\S\ref{sec:setup}, \S\ref{sec:results}).\\
+Võ Gia Minh (2312134) & Mô hình: cấu hình và huấn luyện ba biến thể SCRFD-10G, SE, V26; giải thích mô hình bằng Grad-CAM, occlusion, pointing game và phân tích gán nhãn (\S\ref{sec:method}, \S\ref{sec:explain}).\\
+Cả nhóm & Viết báo cáo, slide và thảo luận kết quả.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Tái lập}\label{app:repro}
+Mã nguồn nằm trên nhánh \texttt{p4aids} của repository nhóm. Các lệnh chạy từ thư mục \texttt{DeepLearning/}; môi trường đã kiểm tra: Python 3.10, PyTorch 1.12.1 + CUDA 11.3, mmcv-full 1.7.0.
+\begin{enumerate}
+\item Dữ liệu: giải nén \texttt{WIDER\_val.zip} và \texttt{wider\_face\_split.zip} vào \texttt{data/raw/}; đặt bốn tệp \texttt{wider\_\{easy,medium,hard,face\}\_val.mat} vào \texttt{data/retinaface/val/gt/}.
+\item Huấn luyện: \texttt{python tools/train.py configs/scrfd/scrfd\_v26.py} (tương tự với \texttt{scrfd\_10g\_baseline.py}, \texttt{scrfd\_10g\_se.py}).
+\item Đánh giá: \texttt{python tools/p4aids/eval\_widerface.py configs/scrfd/scrfd\_v26.py work\_dirs/scrfd\_v26/epoch\_80.pth --tag v26\_e80}.
+\item Toàn bộ phân tích của báo cáo: \texttt{bash tools/p4aids/run\_all.sh}. Kết quả (JSON, CSV, hình) được ghi vào \texttt{results/p4aids/}.
+\item Báo cáo: \texttt{cd report \&\& latexmk -pdf main.tex}.
+\end{enumerate}

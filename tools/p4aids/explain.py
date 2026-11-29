@@ -18,6 +18,7 @@ import os.path as osp
 
 import cv2
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn.functional as F
 
@@ -48,7 +49,13 @@ def cam_to_image(cam, meta):
 
 
 def gradcam(model, img, target_fn):
-    """Grad-CAM on every neck output for a scalar target."""
+    """Gradient maps on every neck output for a scalar target.
+
+    Returns {'gradcam': [...], 'hirescam': [...]} with one map per level.
+    Grad-CAM averages the gradient over the whole map before weighting the
+    channels, so it cannot tell one face from another; HiResCAM multiplies
+    gradient and activation element-wise and keeps that spatial detail.
+    """
     model.zero_grad()
     with torch.enable_grad():
         feats = [f.detach().requires_grad_(True)
@@ -56,14 +63,34 @@ def gradcam(model, img, target_fn):
         cls_scores, bbox_preds, _ = model.bbox_head(feats)
         target = target_fn(cls_scores)
         grads = torch.autograd.grad(target, feats, allow_unused=True)
-    cams = []
+    out = {'gradcam': [], 'hirescam': []}
     for f, g in zip(feats, grads):
         if g is None:
-            cams.append(torch.zeros(f.shape[-2:], device=f.device))
+            z = torch.zeros(f.shape[-2:], device=f.device)
+            out['gradcam'].append(z)
+            out['hirescam'].append(z)
             continue
         w = g.mean(dim=(2, 3), keepdim=True)
-        cams.append(F.relu((w * f).sum(1))[0].detach())
-    return cams, [c.detach() for c in cls_scores], bbox_preds
+        out['gradcam'].append(F.relu((w * f).sum(1))[0].detach())
+        out['hirescam'].append(F.relu((g * f).sum(1))[0].detach())
+    return out
+
+
+def inside(py, px, box, tol):
+    return bool((box[0] - tol <= px <= box[2] + tol)
+                and (box[1] - tol <= py <= box[3] + tol))
+
+
+def peak_hit(cam, meta, box, tol):
+    """Is the maximum of a feature-level map inside the box (input coords)?"""
+    ph, pw = meta['pad_shape'][:2]
+    if cam.shape[-2:] != (ph, pw):
+        cam = F.interpolate(cam[None, None], size=(ph, pw), mode='bilinear',
+                            align_corners=False)[0, 0]
+    h, w = meta['img_shape'][:2]
+    cam = cam[:h, :w]
+    py, px = np.unravel_index(int(cam.argmax()), tuple(cam.shape))
+    return inside(py, px, box, tol)
 
 
 def overlay(ax, img_rgb, heat, title, boxes=None, color='lime'):
@@ -86,8 +113,8 @@ def pick_examples(items):
         size = np.sqrt(xywh[:, 2] * xywh[:, 3])[valid]
         occ = attrs[valid, 4]
         n = len(size)
-        if 20 <= n <= 120:
-            k = (size < 20).sum()
+        if 20 <= n <= 80:
+            k = ((size >= 12) & (size <= 40)).sum()
             if k > best.get('crowd', (0, ''))[0]:
                 best['crowd'] = (k, name)
         if 1 <= n <= 3 and size.min() > 150:
@@ -102,7 +129,7 @@ def pick_examples(items):
 
 
 @torch.no_grad()
-def occlusion_map(model, img, level, a, y, x, box_in, meta, batch=32):
+def occlusion_map(model, img, level, a, y, x, box_in, meta, batch=8):
     """Score drop of one anchor when a grey patch covers each location.
 
     ``box_in`` is the detection box in input (resized) coordinates.
@@ -141,6 +168,8 @@ def main():
     p.add_argument('checkpoint')
     p.add_argument('--tag', required=True)
     p.add_argument('--n-pointing', type=int, default=300)
+    p.add_argument('--n-occlusion', type=int, default=100,
+                   help='also score occlusion maps on the first N (slow)')
     args = p.parse_args()
     out = C.ensure_dir(osp.join(C.RESULTS, 'explain'))
     model = C.load_model(args.config, args.checkpoint)
@@ -149,7 +178,8 @@ def main():
     print('examples:', examples)
 
     # ---- 1. per-level Grad-CAM for all confident faces ----
-    fig, axes = plt.subplots(len(examples), 4, figsize=(15, 3.6 * len(examples)))
+    fig, axes = plt.subplots(len(examples), 4,
+                             figsize=(15, 3.4 * len(examples)))
     for r, (kind, name) in enumerate(examples.items()):
         bgr = cv2.imread(osp.join(C.VAL_IMG_DIR, name))
         rgb = bgr[..., ::-1]
@@ -165,25 +195,25 @@ def main():
                 t = t + (s * (s > 0.5)).sum()
             return t
 
-        cams, _, _ = gradcam(model, img, target)
+        cams = gradcam(model, img, target)['gradcam']
         overlay(axes[r, 0], rgb, None, f'{kind}: {len(det["scores"])} mặt '
                 f'(score ≥ 0,5)', det['boxes'])
         for li in range(3):
             overlay(axes[r, li + 1], rgb, cam_to_image(cams[li], meta),
                     f'Grad-CAM stride {STRIDES[li]}')
-    fig.suptitle('Mỗi mức FPN phản ứng với một dải kích thước khuôn mặt',
-                 x=0.01, ha='left', fontweight='bold')
+    fig.tight_layout()
     S.save(fig, osp.join(out, f'{args.tag}_gradcam_levels.png'))
 
-    # ---- 2. one detection: Grad-CAM vs occlusion ----
-    fig, axes = plt.subplots(len(examples), 3, figsize=(11, 3.6 * len(examples)))
+    # ---- 2. one detection: Grad-CAM vs HiResCAM vs occlusion ----
+    fig, axes = plt.subplots(len(examples), 4,
+                             figsize=(14, 3.6 * len(examples)))
     for r, (kind, name) in enumerate(examples.items()):
         bgr = cv2.imread(osp.join(C.VAL_IMG_DIR, name))
         rgb = bgr[..., ::-1]
         img, meta = C.prepare(model, bgr)
         with torch.no_grad():
             _, cls0, bp0 = C.raw_outputs(model, img)
-            det_in = C.decode(model, cls0, bp0, meta, 0.3, rescale=False)
+            det_in = C.decode(model, cls0, bp0, meta, 0.5, rescale=False)
         sf = np.asarray(meta['scale_factor'])
         sizes = np.sqrt(np.prod(det_in['boxes'][:, 2:] - det_in['boxes'][:, :2],
                                 axis=1))
@@ -195,28 +225,32 @@ def main():
         def target(cls_scores, lvl=lvl, a=a, y=y, x=x):
             return cls_scores[lvl][0, a, y, x]
 
-        cams, _, _ = gradcam(model, img, target)
+        maps = gradcam(model, img, target)
         box_o = det_in['boxes'][k] / sf
         heat, s0, reg = occlusion_map(model, img, lvl, a, y, x,
                                       det_in['boxes'][k], meta)
-        heat_o = cam_to_image(heat, meta)
         x0, y0, x1, y1 = (np.array(reg) / sf).astype(int)
         crop = slice(y0, y1), slice(x0, x1)
         bx = box_o - np.array([x0, y0, x0, y0])
-        cam_o = cam_to_image(cams[lvl], meta)
         overlay(axes[r, 0], rgb[crop], None,
                 f'{kind}: score {s0:.2f}, stride {STRIDES[lvl]}', [bx])
-        overlay(axes[r, 1], rgb[crop], cam_o[crop], 'Grad-CAM', [bx])
-        overlay(axes[r, 2], rgb[crop], heat_o[crop], 'Occlusion: mức giảm score',
+        overlay(axes[r, 1], rgb[crop],
+                cam_to_image(maps['gradcam'][lvl], meta)[crop], 'Grad-CAM',
                 [bx])
+        overlay(axes[r, 2], rgb[crop],
+                cam_to_image(maps['hirescam'][lvl], meta)[crop], 'HiResCAM',
+                [bx])
+        overlay(axes[r, 3], rgb[crop], cam_to_image(heat, meta)[crop],
+                'Che khuất: mức giảm score', [bx])
+    fig.tight_layout()
     S.save(fig, osp.join(out, f'{args.tag}_single_detection.png'))
 
     # ---- 3. pointing game ----
     rng = np.random.default_rng(0)
     order = rng.permutation(len(items))
-    hits, total, by_level = 0, 0, {0: [0, 0], 1: [0, 0], 2: [0, 0]}
+    rows = []
     for ii in order:
-        if total >= args.n_pointing:
+        if len(rows) >= args.n_pointing:
             break
         name = items[ii][0]
         bgr = cv2.imread(osp.join(C.VAL_IMG_DIR, name))
@@ -229,24 +263,33 @@ def main():
         k = int(rng.integers(len(det_in['scores'])))
         lvl, idx = int(det_in['level'][k]), int(det_in['index'][k])
         a, y, x = anchor_pos(cls0[lvl], idx)
-        cams, _, _ = gradcam(model, img,
-                             lambda c, lvl=lvl, a=a, y=y, x=x: c[lvl][0, a, y, x])
-        cam = cams[lvl]
-        ph, pw = meta['pad_shape'][:2]
-        up = F.interpolate(cam[None, None], size=(ph, pw), mode='bilinear',
-                           align_corners=False)[0, 0]
-        py, px = np.unravel_index(int(up.argmax()), up.shape)
         b = det_in['boxes'][k]
-        tol = STRIDES[lvl] / 2  # one feature cell of slack
-        hit = (b[0] - tol <= px <= b[2] + tol) and (b[1] - tol <= py <= b[3] + tol)
-        hits += hit
-        total += 1
-        by_level[lvl][0] += hit
-        by_level[lvl][1] += 1
-    res = dict(tag=args.tag, n=total, pointing_acc=hits / max(total, 1),
-               by_stride={STRIDES[k]: dict(n=v[1], acc=v[0] / max(v[1], 1))
-                          for k, v in by_level.items()},
-               examples=examples)
+        tol = STRIDES[lvl] / 2  # half a feature cell of slack
+        maps = gradcam(model, img,
+                       lambda c, lvl=lvl, a=a, y=y, x=x: c[lvl][0, a, y, x])
+        h, w = meta['img_shape'][:2]
+        row = dict(image=name, stride=STRIDES[lvl],
+                   n_dets=len(det_in['scores']),
+                   size=float(np.sqrt((b[2] - b[0]) * (b[3] - b[1]))),
+                   gradcam=peak_hit(maps['gradcam'][lvl], meta, b, tol),
+                   hirescam=peak_hit(maps['hirescam'][lvl], meta, b, tol),
+                   occlusion=np.nan,
+                   chance=float(min(1.0, (b[2] - b[0] + 2 * tol) *
+                                    (b[3] - b[1] + 2 * tol) / (h * w))))
+        if len(rows) < args.n_occlusion:
+            heat, _, _ = occlusion_map(model, img, lvl, a, y, x, b, meta)
+            row['occlusion'] = peak_hit(heat, meta, b, tol)
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    df.to_csv(osp.join(out, f'{args.tag}_pointing_game.csv'), index=False)
+    res = dict(tag=args.tag, n=len(df), examples=examples,
+               chance=float(df.chance.mean()))
+    for m in ['gradcam', 'hirescam', 'occlusion']:
+        sub = df[df[m].notna()]
+        res[m] = dict(n=int(len(sub)), acc=float(sub[m].astype(float).mean()),
+                      by_stride={int(s): dict(n=int(len(g)), acc=float(
+                          g[m].astype(float).mean()))
+                          for s, g in sub.groupby('stride')})
     with open(osp.join(out, f'{args.tag}_pointing_game.json'), 'w') as f:
         json.dump(res, f, indent=2)
     print(json.dumps(res, indent=2))

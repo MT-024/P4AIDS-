@@ -1,0 +1,80 @@
+\section{Giải thích mô hình}\label{sec:explain}
+Phần này trả lời \RQ2 theo hai chiều: vì sao V26 học tốt hơn (giải thích \emph{quá trình huấn luyện}) và mô hình đã học được gì (giải thích \emph{dự đoán}). Mọi phân tích dùng V26 epoch 80.
+
+\subsection{Vì sao STAL giúp khuôn mặt nhỏ}\label{sec:stal}
+Khuôn mặt chỉ tạo ra gradient khi được gán ít nhất một anchor dương. Nhóm chạy cả hai bộ gán nhãn ATSS (baseline) và STAL (V26) trên cùng một tập hộp: khuôn mặt của 1.500 ảnh val ngẫu nhiên, được đặt lên ảnh 640$\times$640 bằng đúng phép cắt vuông ngẫu nhiên và resize của pipeline huấn luyện (11.061 khuôn mặt). Bước này chỉ cần tọa độ hộp, không cần ảnh hay mô hình.
+
+\fig{fig:assigner} cho thấy vấn đề của ATSS: với khuôn mặt nhỏ hơn 8 pixel, IoU giữa hộp và anchor nhỏ nhất (16 pixel) quá thấp, nên ngưỡng ``trung bình + độ lệch chuẩn'' loại gần hết ứng viên. \textbf{50\% khuôn mặt dưới 8 pixel không nhận được anchor dương nào}, và tính trên toàn bộ, \textbf{13,4\% khuôn mặt bị bỏ qua hoàn toàn khi huấn luyện}. Với khuôn mặt 8--16 pixel, ATSS chỉ cho trung bình 1,6--2,6 anchor dương. STAL bù cho đủ 3 anchor dương với mọi khuôn mặt dưới 16$\times$16, đưa tỉ lệ khuôn mặt không có anchor dương về 0 và tăng tổng số mẫu dương thêm 29\% (35.696 lên 46.129). Khuôn mặt từ 16 pixel trở lên không bị ảnh hưởng.
+
+Đây là lời giải thích trực tiếp nhất cho mức tăng của V26 trong \S\ref{sec:compare}: một phần tám số khuôn mặt, toàn là khuôn mặt nhỏ, vốn không được dạy cho baseline. Tuy vậy, vì V26 đổi bốn thành phần cùng lúc, phân tích này chỉ cho thấy STAL \emph{có} cơ chế để giúp, chưa đo riêng được bao nhiêu phần trăm mức tăng là của STAL (\S\ref{sec:limits}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{assigner/assigner_by_size}
+\caption{Số anchor dương trung bình mỗi khuôn mặt (trái) và tỉ lệ khuôn mặt không có anchor dương (phải) theo kích thước trên ảnh huấn luyện 640$\times$640. Với STAL, tỉ lệ ở hình phải bằng 0 ở mọi nhóm.}
+\label{fig:assigner}
+\end{figure}
+
+\subsection{Mỗi mức FPN phụ trách một dải kích thước}\label{sec:levels}
+Mỗi dự đoán sau NMS được truy ngược về mức FPN đã sinh ra nó. \fig{fig:levels} cho thấy sự phân công rất rõ, khớp với kích thước anchor (16 và 32 pixel ở stride 8; 64 và 128 ở stride 16; 256 và 512 ở stride 32):
+\begin{itemize}
+\item stride 8 phát hiện \textbf{toàn bộ} khuôn mặt dưới 32 pixel và 62\% khuôn mặt 32--64 pixel;
+\item stride 16 phát hiện toàn bộ khuôn mặt 64--128 pixel;
+\item stride 32 chỉ phát hiện khuôn mặt lớn: 44\% nhóm 128--256 và toàn bộ nhóm từ 256 pixel.
+\end{itemize}
+Vì 85\% số khuôn mặt được phát hiện nằm ở stride 8, chất lượng của mức này quyết định AP Hard. Điều này phù hợp với kết luận của SCRFD~\cite{scrfd} là nên dành nhiều tính toán hơn cho các tầng nông, và đây cũng chính là mức mà STAL tác động.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{errors/v26_e80_level_by_size}
+\caption{Mức FPN sinh ra mỗi khuôn mặt được phát hiện (điểm $\ge 0{,}5$), theo kích thước khuôn mặt trên ảnh đầu vào 640.}
+\label{fig:levels}
+\end{figure}
+
+\subsection{Bản đồ nhiệt theo từng mức FPN}
+Để xem mỗi mức FPN ``nhìn'' vào đâu, nhóm tính Grad-CAM~\cite{gradcam} trên ba đầu ra của neck, với mục tiêu là tổng điểm của mọi anchor có điểm trên 0,5. \fig{fig:gradcam_levels} xác nhận định tính kết quả của \S\ref{sec:levels}: ở ảnh đám đông, chỉ stride 8 sáng lên quanh các khuôn mặt nhỏ; ở ảnh chân dung, stride 32 tập trung vào vùng mắt của khuôn mặt lớn, còn stride 8 gần như tắt; ở ảnh có cả khuôn mặt lớn và nhỏ (hàng cuối), stride 16 sáng ở khuôn mặt lớn phía trước, còn stride 8 sáng ở các khuôn mặt nhỏ phía sau.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{explain/v26_e80_gradcam_levels}
+\caption{Grad-CAM trên ba mức FPN cho tổng điểm các phát hiện tự tin (điểm $\ge 0{,}5$, hộp xanh ở cột đầu).}
+\label{fig:gradcam_levels}
+\end{figure}
+
+\subsection{Giải thích một phát hiện}\label{sec:single}
+Với \emph{một} phát hiện cụ thể, nhóm so sánh ba cách giải thích, cùng lấy mục tiêu là logit điểm phân loại của đúng anchor sinh ra phát hiện đó:
+\begin{itemize}
+\item \textbf{Grad-CAM}: trọng số mỗi kênh là trung bình gradient trên toàn bản đồ đặc trưng, rồi lấy tổng có trọng số của các kênh.
+\item \textbf{HiResCAM}: nhân gradient với activation \emph{tại từng vị trí} rồi cộng theo kênh, không lấy trung bình trên toàn ảnh.
+\item \textbf{Che khuất}~\cite{zeiler}: trượt một ô xám (cạnh bằng 1/4 cạnh hộp) quanh khuôn mặt và ghi lại mức giảm điểm của anchor đó. Cách này không dùng gradient, chỉ cần chạy lại mô hình, nên được xem là chuẩn tham chiếu (nhưng chậm hơn hàng trăm lần).
+\end{itemize}
+
+\fig{fig:single} cho thấy một khác biệt quan trọng. Bản đồ che khuất luôn tập trung vào chính khuôn mặt được phát hiện: vùng mắt và mũi với khuôn mặt nhìn thẳng, vùng tai và má với người quay nghiêng (hàng cuối), và cả phần trán--tóc với khuôn mặt lớn. HiResCAM cho hình ảnh gần giống. Grad-CAM thì thường sáng ở \emph{khuôn mặt khác} trong ảnh: vì trọng số kênh được lấy trung bình trên toàn bản đồ, Grad-CAM chỉ biết ``kênh nào quan trọng cho việc nhận ra khuôn mặt'', không biết khuôn mặt \emph{nào}. Với bộ phát hiện nhiều đối tượng, đây là giới hạn đã biết của Grad-CAM, và là lý do các phương pháp giải thích riêng cho detector như D-RISE~\cite{drise} ra đời.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{explain/v26_e80_single_detection}
+\caption{Giải thích một phát hiện (hộp xanh) bằng Grad-CAM, HiResCAM và bản đồ che khuất. Hàng 1: khuôn mặt trong đám đông; hàng 2: chân dung; hàng 3: người quay nghiêng, bị che một phần.}
+\label{fig:single}
+\end{figure}
+
+\subsection{Kiểm tra độ tin cậy bằng pointing game}
+Để định lượng nhận xét trên, nhóm chọn ngẫu nhiên 300 phát hiện tự tin (điểm $\ge 0{,}5$, mỗi ảnh một phát hiện) và kiểm tra điểm cực đại của bản đồ có rơi vào hộp phát hiện hay không (cho phép lệch nửa ô của mức FPN tương ứng)~\cite{pointing}. Bản đồ che khuất chỉ tính trên 100 phát hiện đầu tiên vì chậm. Mức ngẫu nhiên là xác suất một điểm chọn đều trên ảnh rơi vào hộp.
+
+\begin{table}[H]
+\centering
+\caption{Pointing game: tỉ lệ phát hiện mà điểm cực đại của bản đồ nằm trong hộp phát hiện, theo mức FPN của phát hiện (số phát hiện trong ngoặc).}
+\label{tab:pointing}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Phương pháp & stride 8 & stride 16 & stride 32 & Tất cả\\
+\midrule
+Ngẫu nhiên & -- & -- & -- & 0,04\\
+Grad-CAM & 0,26 (163) & 0,68 (114) & 0,87 (23) & 0,46 (300)\\
+HiResCAM & 0,98 (163) & 1,00 (114) & 1,00 (23) & \textbf{0,99} (300)\\
+Che khuất & 0,98 (57) & 1,00 (34) & 1,00 (9) & \textbf{0,99} (100)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\tab{tab:pointing} xác nhận cả hai nhận xét. Thứ nhất, \textbf{mô hình dựa vào chính khuôn mặt nó phát hiện}: với phương pháp tham chiếu (che khuất), 99\% phát hiện có vùng ảnh hưởng mạnh nhất nằm trong hộp, so với 4\% nếu chọn ngẫu nhiên. Không có dấu hiệu mô hình dựa vào nền hay ngữ cảnh sự kiện. Thứ hai, \textbf{Grad-CAM không phù hợp để giải thích từng phát hiện}: chỉ đúng 26\% với khuôn mặt nhỏ ở stride 8, đúng nơi có nhiều khuôn mặt nhất trong ảnh. Độ chính xác của Grad-CAM tăng dần theo stride, đúng như dự đoán: khuôn mặt càng lớn thì càng ít khuôn mặt khác ``cạnh tranh'' trên cùng mức FPN. HiResCAM cho kết quả gần như bằng phương pháp che khuất mà chỉ cần một lần lan truyền ngược, nên là lựa chọn hợp lý khi cần giải thích nhanh.
