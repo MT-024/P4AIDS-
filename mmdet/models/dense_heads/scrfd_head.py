@@ -107,7 +107,7 @@ class SCRFDHead(AnchorHead):
                  dw_conv = False,
                  use_kps = False,
                  loss_kps=dict(type='SmoothL1Loss', beta=1.0 / 9.0, loss_weight=0.1),
-                 #loss_kps=dict(type='SmoothL1Loss', beta=1.0, loss_weight=0.3),
+                 prog_loss=None,
                  **kwargs):
         self.stacked_convs = stacked_convs
         self.feat_mults = feat_mults
@@ -145,6 +145,10 @@ class SCRFDHead(AnchorHead):
         self.loss_kps_std = 1.0
         #print(self.bbox_coder.__class__)
         self.train_step = 0
+        self.current_epoch = 0
+        self.total_epochs = 1
+        # ProgLoss: Progressive Loss Balancing config
+        self.prog_loss = prog_loss
         self.pos_count = {}
         self.gtgroup_count = {}
         for stride in self.anchor_generator.strides:
@@ -647,7 +651,20 @@ class SCRFDHead(AnchorHead):
 
         avg_factor = sum(avg_factor)
         avg_factor = reduce_mean(avg_factor).item()
-        losses_bbox = list(map(lambda x: x / avg_factor, losses_bbox))
+
+        # ProgLoss: dynamically adjust loss weights based on epoch
+        cls_scale = 1.0
+        bbox_scale = 1.0
+        if self.prog_loss is not None and self.total_epochs > 1:
+            epoch_ratio = min(self.current_epoch / self.total_epochs, 1.0)
+            # Early training: stronger bbox focus; Late: stronger cls focus
+            cls_boost = self.prog_loss.get('cls_boost', 0.5)
+            bbox_boost = self.prog_loss.get('bbox_boost', 0.5)
+            cls_scale = 1.0 + cls_boost * epoch_ratio
+            bbox_scale = 1.0 + bbox_boost * (1.0 - epoch_ratio)
+
+        losses_bbox = list(map(lambda x: x * bbox_scale / avg_factor, losses_bbox))
+        losses_cls = [lc * cls_scale for lc in losses_cls]
         losses = dict(loss_cls=losses_cls, loss_bbox=losses_bbox)
         if self.use_kps:
             losses_kps = list(map(lambda x: x / avg_factor, losses_kps))
@@ -971,7 +988,7 @@ class SCRFDHead(AnchorHead):
 
         num_level_anchors_inside = self.get_num_level_anchors_inside(
             num_level_anchors, inside_flags)
-        if self.assigner.__class__.__name__=='ATSSAssigner':
+        if self.assigner.__class__.__name__ in ('ATSSAssigner', 'StalATSSAssigner'):
             assign_result = self.assigner.assign(anchors, num_level_anchors_inside,
                                                  gt_bboxes, gt_bboxes_ignore,
                                                  gt_labels)
