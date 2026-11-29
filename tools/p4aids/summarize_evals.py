@@ -10,7 +10,7 @@ import re
 
 import pandas as pd
 
-import common as C
+import wider_io as C
 import style as S
 from style import plt
 
@@ -18,6 +18,8 @@ from style import plt
 def main():
     rows = []
     for p in glob.glob(osp.join(C.RESULTS, 'eval', '*.json')):
+        if p.endswith('_vocmap.json'):
+            continue
         with open(p) as f:
             rows.append(json.load(f))
     df = pd.DataFrame(rows).sort_values('tag')
@@ -31,12 +33,13 @@ def main():
         ep['epoch'] = ep.tag.map(lambda t: int(re.findall(r'\d+$', t)[0]))
         ep = ep.sort_values('epoch')
         fig, ax = plt.subplots(figsize=(6.4, 3.6))
-        for col, lab, c in (('ap_easy', 'Easy', S.TEAL),
-                            ('ap_medium', 'Medium', S.BLUE),
-                            ('ap_hard', 'Hard', S.NAVY)):
+        for col, lab, c, dy in (('ap_easy', 'Easy', S.TEAL, .012),
+                                ('ap_medium', 'Medium', S.BLUE, -.012),
+                                ('ap_hard', 'Hard', S.NAVY, 0)):
             ax.plot(ep.epoch, ep[col], marker='o', lw=2, color=c, label=lab)
             last = ep.iloc[-1]
-            ax.text(last.epoch + 1.5, last[col], f'{last[col]:.3f}', va='center',
+            ax.text(last.epoch + 1.5, last[col] + dy,
+                    f'{last[col]:.3f}'.replace('.', ','), va='center',
                     color=c, fontweight='bold')
         ax.set(xlabel='Epoch', ylabel='AP (WIDERFace val, 640)',
                xlim=(5, 90))

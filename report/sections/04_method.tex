@@ -33,11 +33,12 @@ V26 giữ nguyên kiến trúc của baseline và thay bốn thành phần huấ
 
 \paragraph{STAL (Small-Target-Aware Label Assignment).} Với khuôn mặt rất nhỏ, ngưỡng IoU của ATSS có thể loại gần hết anchor ứng viên, khiến khuôn mặt đó không có mẫu dương nào và không đóng góp gradient. STAL chạy ATSS như cũ, rồi với mỗi khuôn mặt có diện tích dưới $\tau_s = 256$ pixel$^2$ (khoảng 16$\times$16) mà có ít hơn $K_{\min}=3$ anchor dương, nó gán thêm các anchor có tâm gần nhất (chưa thuộc khuôn mặt khác) cho đến đủ 3:
 \begin{equation}
-\mathrm{Pos}_{\text{STAL}}(g)=\begin{cases}
-\mathrm{Pos}_{\text{ATSS}}(g) & \text{nếu } \mathrm{area}(g)\ge\tau_s \text{ hoặc } |\mathrm{Pos}_{\text{ATSS}}(g)|\ge K_{\min},\\
-\mathrm{Pos}_{\text{ATSS}}(g)\cup\mathrm{TopK}_{\text{gần}}\big(g,\,K_{\min}-|\mathrm{Pos}_{\text{ATSS}}(g)|\big) & \text{ngược lại.}
+P_{S}(g)=\begin{cases}
+P_{A}(g) & \text{nếu } \mathrm{area}(g)\ge\tau_s \text{ hoặc } |P_{A}(g)|\ge K_{\min},\\
+P_{A}(g)\cup\mathrm{TopK}_{\text{gần}}\big(g,\,K_{\min}-|P_{A}(g)|\big) & \text{ngược lại,}
 \end{cases}
 \end{equation}
+trong đó $P_A(g)$ và $P_S(g)$ là tập anchor dương của khuôn mặt $g$ theo ATSS và theo STAL.
 
 \paragraph{ProgLoss (cân bằng mất mát theo tiến độ).} Gọi $t\in[0,1]$ là tỉ lệ số epoch đã qua. Mất mát phân loại được nhân $1+0{,}5\,t$ và mất mát hộp bao được nhân $1+0{,}5\,(1-t)$. Đầu quá trình huấn luyện, mô hình ưu tiên định vị hộp; cuối quá trình, ưu tiên điểm phân loại.
 

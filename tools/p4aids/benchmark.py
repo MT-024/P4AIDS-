@@ -30,7 +30,7 @@ def build(cfg_path):
 
 
 @torch.no_grad()
-def latency(model, size, batch=1, warmup=20, iters=100):
+def latency(model, size, batch=1, warmup=30, iters=200):
     x = torch.randn(batch, 3, size, size, device='cuda')
     for _ in range(warmup):
         model.bbox_head(model.extract_feat(x))
@@ -49,21 +49,32 @@ def main():
     torch.backends.cudnn.benchmark = True
     res = dict(gpu=torch.cuda.get_device_name(0), torch=torch.__version__,
                variants={})
+    models = {}
     for name, cfg in VARIANTS.items():
         m = build(cfg)
         m.eval()
         m.forward = m.forward_dummy
         flops, params = get_model_complexity_info(
             m, (3, 640, 640), print_per_layer_stat=False, as_strings=False)
-        m = build(cfg).cuda().eval()
-        row = dict(config=cfg, gflops_640=flops / 1e9, params_m=params / 1e6)
-        for size in (640, 960):
-            row[f'ms_{size}'] = latency(m, size)
+        res['variants'][name] = dict(config=cfg, gflops_640=flops / 1e9,
+                                     params_m=params / 1e6)
+        models[name] = build(cfg).cuda().eval()
+    # A laptop GPU changes clock speed over time, so the variants are timed
+    # in turn over several rounds and the median round is kept.
+    sizes, rounds = (640, 960, 1280), 5
+    times = {(n, s): [] for n in models for s in sizes}
+    for _ in range(rounds):
+        for s in sizes:
+            for n, m in models.items():
+                times[(n, s)].append(latency(m, s, warmup=10, iters=100))
+    for n in models:
+        row = res['variants'][n]
+        for s in sizes:
+            row[f'ms_{s}'] = float(np.median(times[(n, s)]))
+            row[f'ms_{s}_rounds'] = [round(t, 2) for t in times[(n, s)]]
         row['fps_640'] = 1000 / row['ms_640']
-        res['variants'][name] = row
-        print(name, json.dumps(row, indent=1))
-        del m
-        torch.cuda.empty_cache()
+        print(n, json.dumps({k: v for k, v in row.items()
+                             if not k.endswith('rounds')}, indent=1))
     with open(osp.join(out, 'benchmark.json'), 'w') as f:
         json.dump(res, f, indent=2)
 

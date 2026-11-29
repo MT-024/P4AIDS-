@@ -7,13 +7,14 @@
 \centering
 \caption{Ba biến thể sau 80 epoch. mAP và recall kiểu VOC trên toàn bộ khuôn mặt hợp lệ của tập val, ghi lúc huấn luyện. GFLOPs ở đầu vào 640$\times$640; độ trễ đo trên RTX 3050 Laptop, batch 1, không tính NMS.}
 \label{tab:variants}
+\small
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Biến thể & mAP & Recall & Loss train & Tham số (M) & GFLOPs & Độ trễ (ms)\\
 \midrule
-Baseline (SCRFD-10G) & 0,6264 & 0,697 & 0,5879 & %BASEROW
-SE & 0,6232 & 0,696 & 0,5810 & %SEROW
-\textbf{V26} & \textbf{0,6697} & \textbf{0,747} & 0,7166 & %V26ROW
+Baseline (SCRFD-10G) & 0,6264 & 0,697 & 0,5879 & \BASEROW\\
+SE & 0,6232 & 0,696 & 0,5810 & \SEROW\\
+\textbf{V26} & \textbf{0,6697} & \textbf{0,747} & 0,7166 & \VROW\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -29,7 +30,7 @@ SE & 0,6232 & 0,696 & 0,5810 & %SEROW
 
 \paragraph{Loss train không so sánh được giữa các biến thể.} Baseline và SE có loss train thấp hơn V26 (0,59 so với 0,72), nhưng điều này \emph{không} có nghĩa là hai mô hình đó học thuộc dữ liệu (overfitting). Ba biến thể dùng hàm mất mát khác nhau: V26 dùng CIoU (có thêm số hạng phạt tỉ lệ khung hình, luôn $\ge$ DIoU) và ProgLoss nhân mất mát phân loại lên tới 1,5 lần ở cuối quá trình huấn luyện. Hai con số loss vì vậy đo hai đại lượng khác nhau. Cả ba đường mAP trên val đều còn tăng ở epoch 80, nên cũng không có dấu hiệu overfitting; đúng hơn là cả ba mô hình đều \emph{chưa huấn luyện đủ}.
 
-\paragraph{Chi phí suy luận như nhau.} V26 chỉ đổi cách huấn luyện, nên có đúng số tham số, FLOPs và độ trễ của baseline. SE thêm 0,03 triệu tham số (+0,7\%) và FLOPs gần như không đổi, nhưng chậm hơn vì mỗi khối SE thêm một bước pooling toàn cục và hai lớp fully-connected tuần tự. Với khoảng %V26MS ms một ảnh 640 trên GPU laptop phổ thông, cả ba đều đạt yêu cầu thời gian thực. Thời gian huấn luyện ghi trên W\&B (149 phút cho V26 so với 242 phút cho baseline) vì vậy không đến từ mô hình; nhiều khả năng do GPU dùng chung của phòng máy có tải khác nhau giữa các lần chạy.
+\paragraph{Chi phí suy luận như nhau.} V26 chỉ đổi cách huấn luyện, nên có đúng số tham số, FLOPs và độ trễ của baseline. SE thêm 0,03 triệu tham số (+0,7\%) và FLOPs gần như không đổi, nhưng chậm hơn khoảng 8 ms (+38\%): mỗi khối SE thêm một bước pooling toàn cục và hai lớp fully-connected chạy tuần tự, và với batch 1 trên GPU, chi phí khởi chạy nhiều phép tính nhỏ lớn hơn nhiều so với số FLOPs của chúng. FLOPs vì vậy không phải thước đo đủ tốt cho tốc độ thực tế. Với khoảng \VMS{} ms một ảnh 640 trên GPU laptop phổ thông, cả ba đều đạt yêu cầu thời gian thực. Thời gian huấn luyện ghi trên W\&B (149 phút cho V26 so với 242 phút cho baseline) vì vậy không đến từ mô hình; nhiều khả năng do GPU dùng chung của phòng máy có tải khác nhau giữa các lần chạy.
 
 \subsection{Kiểm tra tái lập}
 Từ checkpoint V26 epoch 80 và pipeline suy luận của nhóm, mAP kiểu VOC tính lại là 0,6698 và recall 0,7470, khớp với 0,6697 và 0,747 ghi trên W\&B. Bộ tính AP theo giao thức WIDER FACE của nhóm (viết lại dạng vector để chạy nhanh trên Windows) cho kết quả trùng khớp tuyệt đối với mã gốc trên 900 lượt ảnh đối chiếu.
@@ -46,11 +47,61 @@ Từ checkpoint V26 epoch 80 và pipeline suy luận của nhóm, mAP kiểu VOC
 Mô hình & Epoch & Easy & Medium & Hard\\
 \midrule
 SCRFD-10G (bài báo gốc~\cite{scrfd}) & 640 & 0,952 & 0,939 & 0,831\\
-V26 (nhóm) & 80 & %WIDERROW
+V26 (nhóm) & 80 & \WIDERROW\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-%EPOCHS
+\subsection{AP theo epoch}
+\tab{tab:epochs} và \fig{fig:epochs} cho AP của các checkpoint V26 theo giao thức WIDER FACE. Ba nhóm học với tốc độ khác nhau. Easy và Medium gần đạt mức cuối từ rất sớm (Easy 0,86 ở epoch 20) rồi đi ngang đến epoch 40, chỉ tăng thêm khoảng 0,06 trong nửa sau khi lr giảm dần theo lịch cosine. Hard thì tăng đều suốt quá trình: từ 0,52 ở epoch 10 lên 0,80 ở epoch 80, và vẫn còn tăng ở 10 epoch cuối. Nói cách khác, khuôn mặt lớn được học nhanh, còn khuôn mặt nhỏ là phần cần nhiều epoch nhất, khớp với nhận xét ở \S\ref{sec:compare} rằng mô hình chưa huấn luyện đủ và cho thấy huấn luyện lâu hơn chủ yếu sẽ có lợi cho nhóm Hard.
 
-%INFER
+\begin{table}[H]
+\centering
+\caption{AP của V26 theo epoch (WIDER FACE val, suy luận 640).}
+\label{tab:epochs}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Epoch & Easy & Medium & Hard\\
+\midrule
+10 & \EPA\\
+20 & \EPB\\
+30 & \EPC\\
+40 & \EPD\\
+50 & \EPE\\
+60 & \EPF\\
+70 & \EPG\\
+80 & \EPH\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{eval/v26_ap_by_epoch}
+\caption{AP của V26 theo epoch trên ba nhóm độ khó.}
+\label{fig:epochs}
+\end{figure}
+
+\subsection{Cấu hình suy luận}\label{sec:infer}
+Hai tham số suy luận được thay đổi trên checkpoint epoch 80, mỗi lần một tham số (\tab{tab:infer}).
+
+\begin{table}[H]
+\centering
+\caption{Ảnh hưởng của độ phân giải đầu vào và ngưỡng IoU của NMS (V26 epoch 80). Dòng đầu là cấu hình mặc định.}
+\label{tab:infer}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Độ phân giải & NMS IoU & Easy & Medium & Hard & Độ trễ mạng (ms)\\
+\midrule
+640 & 0,45 & \WIDERROW & \VMSA\\
+960 & 0,45 & \SNINE & \VMSB\\
+1280 & 0,45 & \STWELVE & \VMSC\\
+640 & 0,30 & \NMSLOW & \VMSA\\
+640 & 0,60 & \NMSHIGH & \VMSA\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Độ phân giải là núm chỉnh quan trọng nhất.} Phóng ảnh lên 960 tăng AP Hard từ 0,799 lên 0,857 (+5,8 điểm), và 1280 lên 0,869 (+7,0 điểm), vì khuôn mặt nhỏ được phóng to lên vùng mà stride 8 phát hiện tốt (\S\ref{sec:errors}). Ở 960, mô hình đã vượt AP Hard 0,831 của SCRFD-10G gốc ở 640, dù được huấn luyện ít hơn 8 lần. Đổi lại, AP Easy giảm nhẹ (0,7 và 1,4 điểm), có thể vì khuôn mặt lớn khi phóng to vượt khỏi dải kích thước mà anchor lớn nhất (512 pixel) bao được. Trên GPU laptop, 960 chỉ tốn thêm khoảng 2 ms vì ở 640 GPU chưa chạy hết công suất với batch 1; 1280 thì gần gấp đôi độ trễ. Với ứng dụng cần bắt khuôn mặt nhỏ (đám đông, camera giám sát), 960 là lựa chọn hợp lý.
+
+\paragraph{Ngưỡng NMS ít ảnh hưởng.} Hạ ngưỡng IoU của NMS xuống 0,30 làm mất 0,5 điểm AP Hard vì các khuôn mặt sát nhau trong đám đông bị gộp nhầm; nâng lên 0,60 gần như không đổi. Giá trị mặc định 0,45 là hợp lý.

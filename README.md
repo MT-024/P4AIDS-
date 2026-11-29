@@ -81,11 +81,14 @@ All scripts live in `tools/p4aids/` and write JSON, CSV and figures to `results/
 |---|---|
 | `eda.py` | WIDERFace statistics (face sizes, faces per image, attributes) and a picture of the training augmentation |
 | `eval_widerface.py` | Official Easy/Medium/Hard AP on WIDERFace val for one checkpoint; saves every detection |
+| `wider_ap.py` | Vectorised Easy/Medium/Hard AP with the official rules (`--check` compares it with the official code) |
+| `voc_map.py` | VOC mAP over all valid faces, the metric logged to W&B during training |
 | `summarize_evals.py` | One table of all evaluations and the AP-per-epoch curve |
 | `benchmark.py` | Parameters, FLOPs and GPU latency of the baseline, SE and V26 configs |
 | `assigner_analysis.py` | Positive anchors per face under ATSS vs STAL (explains the V26 label assignment) |
 | `explain.py` | Grad-CAM per FPN level, occlusion sensitivity for one detection, pointing game |
 | `analyze_errors.py` | Recall by face size and by WIDER attributes, FPN level per face size |
+| `make_numbers.py` | Writes `report/numbers.tex` so the report tables come straight from the result files |
 | `run_all.sh` | Runs everything above in order |
 
 Data layout expected by the scripts:

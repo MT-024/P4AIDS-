@@ -8,7 +8,7 @@ Ba biến thể được huấn luyện 80 epoch trên 12.880 ảnh train, batch
 \item \textbf{mAP lúc huấn luyện} (cả ba biến thể): mAP kiểu VOC trên toàn bộ khuôn mặt hợp lệ của tập val, như ghi trong W\&B. Số này dùng để so ba biến thể với nhau.
 \item \textbf{AP theo giao thức WIDER FACE} (V26): mỗi khuôn mặt thuộc nhóm Easy, Medium hoặc Hard; Medium chứa Easy, Hard chứa cả hai. Khuôn mặt ngoài nhóm được bỏ qua (không tính là bỏ sót, phát hiện trùng với chúng không tính là sai). Đường precision--recall được dựng trên 1.000 ngưỡng điểm, IoU 0,5. Đây là giao thức của bộ công cụ đánh giá chính thức, dùng lại trong mã của SCRFD.
 \item \textbf{Suy luận}: ảnh được thu nhỏ để vừa khung 640$\times$640 (giữ tỉ lệ) và đệm phần còn lại, ngưỡng điểm 0,02, NMS với IoU 0,45. Các thử nghiệm thay đổi độ phân giải (960, 1280) và ngưỡng NMS (0,3; 0,6) chỉ đổi đúng một tham số mỗi lần.
-\item \textbf{Chi phí}: số tham số và FLOPs đo bằng \texttt{mmcv} ở đầu vào 640$\times$640; độ trễ là trung vị của 100 lần chạy backbone+neck+head (sau 20 lần khởi động) với batch 1, trên GPU laptop RTX 3050 6 GB, PyTorch 1.12, CUDA 11.3. Thời gian NMS và đọc ảnh không tính vào độ trễ này.
+\item \textbf{Chi phí}: số tham số và FLOPs đo bằng \texttt{mmcv} ở đầu vào 640$\times$640; độ trễ của backbone+neck+head với batch 1 được đo xen kẽ giữa ba biến thể trong 5 vòng (mỗi vòng 100 lần chạy sau 10 lần khởi động) và lấy trung vị của các vòng, vì GPU laptop thay đổi xung nhịp theo thời gian, trên GPU laptop RTX 3050 6 GB, PyTorch 1.12, CUDA 11.3. Thời gian NMS và đọc ảnh không tính vào độ trễ này.
 \end{itemize}
 
 \subsection{Metric}
