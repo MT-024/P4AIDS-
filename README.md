@@ -71,3 +71,30 @@ All training runs are logged to Weights & Biases for experiment tracking.
 
 ## License
 Apache License 2.0
+
+## P4AIDS: evaluation, explanation and error analysis
+
+Branch `p4aids` adds the analysis used in the Programming for AI & Data Science report (`report/main.tex`).
+All scripts live in `tools/p4aids/` and write JSON, CSV and figures to `results/p4aids/`.
+
+| Script | What it does |
+|---|---|
+| `eda.py` | WIDERFace statistics (face sizes, faces per image, attributes) and a picture of the training augmentation |
+| `eval_widerface.py` | Official Easy/Medium/Hard AP on WIDERFace val for one checkpoint; saves every detection |
+| `summarize_evals.py` | One table of all evaluations and the AP-per-epoch curve |
+| `benchmark.py` | Parameters, FLOPs and GPU latency of the baseline, SE and V26 configs |
+| `assigner_analysis.py` | Positive anchors per face under ATSS vs STAL (explains the V26 label assignment) |
+| `explain.py` | Grad-CAM per FPN level, occlusion sensitivity for one detection, pointing game |
+| `analyze_errors.py` | Recall by face size and by WIDER attributes, FPN level per face size |
+| `run_all.sh` | Runs everything above in order |
+
+Data layout expected by the scripts:
+
+```
+data/raw/WIDER_val/images/...                 # from WIDER_val.zip
+data/raw/wider_face_split/wider_face_{train,val}_bbx_gt.txt
+data/retinaface/val/gt/wider_{easy,medium,hard,face}_val.mat
+work_dirs/scrfd_v26/epoch_{10..80}.pth        # V26 checkpoints
+```
+
+Tested with Python 3.10, PyTorch 1.12.1+cu113 and mmcv-full 1.7.0 on an RTX 3050 laptop GPU.
