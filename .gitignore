@@ -35,3 +35,4 @@ Thumbs.db
 # Environment
 .env
 *.log
+results/p4aids/**/*.csv.gz

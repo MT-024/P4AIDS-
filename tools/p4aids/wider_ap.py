@@ -43,31 +43,33 @@ def fast_image_eval(pred, gt, keep, iou_thresh):
     ov = overlaps_plus1(p, g)
     max_ov = ov.max(axis=1)
     max_idx = ov.argmax(axis=1)
-    recall_list = np.zeros(len(g))
-    proposal_list = np.ones(len(p))
-    pred_recall = np.zeros(len(p))
-    n_rec = 0
-    for h in range(len(p)):
-        if max_ov[h] >= iou_thresh:
-            j = max_idx[h]
-            if keep[j] == 0:
-                if recall_list[j] == 1:
-                    n_rec -= 1
-                recall_list[j] = -1
-                proposal_list[h] = -1
-            elif recall_list[j] == 0:
-                recall_list[j] = 1
-                n_rec += 1
-        pred_recall[h] = n_rec
+    hit = max_ov >= iou_thresh
+    kept = keep[max_idx] == 1
+    # A detection on an ignored face is dropped from the proposals.
+    proposal_list = np.where(hit & ~kept, -1.0, 1.0)
+    # A kept face counts as recalled from the first detection that hits it.
+    first = np.zeros(len(p))
+    good = np.nonzero(hit & kept)[0]
+    if len(good):
+        _, pos = np.unique(max_idx[good], return_index=True)
+        first[good[pos]] = 1
+    pred_recall = np.cumsum(first)
     return pred_recall, proposal_list
 
 
 def fast_img_pr_info(pred, proposal_list, pred_recall):
     """Same as the official ``img_pr_info`` (first output only)."""
     ths = 1 - (np.arange(THRESH_NUM) + 1) / THRESH_NUM
-    ok = pred[:, 4][:, None] >= ths[None, :]
-    has = ok.any(axis=0)
-    last = len(pred) - 1 - np.argmax(ok[::-1], axis=0)
+    s = pred[:, 4]
+    if np.all(s[1:] <= s[:-1]):
+        # sorted by score: the last index above a threshold is a count
+        n_above = np.searchsorted(-s, -ths, side='right')
+        has = n_above > 0
+        last = n_above - 1
+    else:
+        ok = s[:, None] >= ths[None, :]
+        has = ok.any(axis=0)
+        last = len(pred) - 1 - np.argmax(ok[::-1], axis=0)
     cum_prop = np.cumsum(proposal_list == 1)
     pr = np.zeros((THRESH_NUM, 2))
     pr[has, 0] = cum_prop[last[has]]

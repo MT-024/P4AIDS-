@@ -14,6 +14,7 @@ import os.path as osp
 
 import numpy as np
 import pandas as pd
+from PIL import Image
 
 import wider_io as C
 import style as S
@@ -21,6 +22,19 @@ from style import plt
 
 SIZE_BINS = [0, 10, 20, 40, 80, 160, 1e9]
 SIZE_LABELS = ['<10', '10–20', '20–40', '40–80', '80–160', '≥160']
+IN_BINS = [0, 8, 16, 32, 64, 128, 256, 1e9]
+IN_LABELS = ['<8', '8–16', '16–32', '32–64', '64–128', '128–256', '≥256']
+_SCALE = {}
+
+
+def input_scale(name, size=640):
+    """Resize factor of the test pipeline (fit in size x size, keep ratio)."""
+    if name not in _SCALE:
+        w, h = Image.open(osp.join(C.VAL_IMG_DIR, name)).size
+        _SCALE[name] = size / max(w, h)
+    return _SCALE[name]
+
+
 ATTR_LEVELS = {
     'blur': ['rõ', 'mờ vừa', 'mờ nặng'],
     'occlusion': ['không che', 'che một phần', 'che nhiều'],
@@ -33,7 +47,9 @@ ATTR_VI = {'blur': 'Độ mờ', 'occlusion': 'Che khuất', 'pose': 'Tư thế'
 
 
 def load_preds(tag):
-    z = np.load(osp.join(C.ROOT, 'work_dirs', 'p4aids_preds', f'{tag}.npz'))
+    with np.load(osp.join(C.ROOT, 'work_dirs', 'p4aids_preds',
+                          f'{tag}.npz')) as npz:
+        z = {k: npz[k] for k in npz.files}  # decompress each array once
     ends = np.cumsum(z['counts'])
     starts = ends - z['counts']
     out = {}
@@ -58,15 +74,19 @@ def build_table(preds, thr, iou=0.5):
         fp += int((~tp).sum())
         n_det += len(scores)
         size = np.sqrt(gt_xywh[valid, 2] * gt_xywh[valid, 3])
+        sc = input_scale(name)
         for g in range(len(gt)):
             rows.append(dict(
-                image=name, size=size[g], hit=hit[g] >= 0,
+                image=name, size=size[g], size_in=size[g] * sc,
+                hit=hit[g] >= 0,
                 level=int(levels[hit[g]]) if hit[g] >= 0 else -1,
                 blur=at[g, 0], expression=at[g, 1], illumination=at[g, 2],
                 occlusion=at[g, 4], pose=at[g, 5]))
     df = pd.DataFrame(rows)
     df['size_bin'] = pd.cut(df['size'], SIZE_BINS, labels=SIZE_LABELS,
                             right=False)
+    df['in_bin'] = pd.cut(df['size_in'], IN_BINS, labels=IN_LABELS,
+                          right=False)
     return df, fp, n_det
 
 
@@ -120,7 +140,11 @@ def main():
     ctrl = pd.concat(ctrl)
     ctrl.to_csv(osp.join(out, f'{args.tag}_recall_size_x_attr.csv'), index=False)
 
-    lvl = df[df.hit].groupby(['size_bin', 'level'], observed=False).size()
+    by_in = df.groupby('in_bin', observed=False).agg(
+        n=('hit', 'size'), recall=('hit', 'mean')).reset_index()
+    by_in.to_csv(osp.join(out, f'{args.tag}_recall_by_input_size.csv'),
+                 index=False)
+    lvl = df[df.hit].groupby(['in_bin', 'level'], observed=False).size()
     lvl = lvl.unstack(fill_value=0)
     lvl.to_csv(osp.join(out, f'{args.tag}_level_by_size.csv'))
 
@@ -151,7 +175,7 @@ def main():
         ax.legend(frameon=False, fontsize=9)
     axes[0].set_ylabel('Recall')
     fig.suptitle('Recall theo thuộc tính, cùng nhóm kích thước (nhóm n ≥ 30)',
-                 x=0.01, ha='left', fontweight='bold')
+                 x=0.01, y=1.06, ha='left', fontweight='bold')
     S.save(fig, osp.join(out, f'{args.tag}_recall_attr_by_size.png'))
 
     frac = lvl.div(lvl.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
@@ -162,8 +186,8 @@ def main():
                color=S.LEVEL_COLORS[int(col)],
                label=f'stride {[8, 16, 32][int(col)]}')
         bottom += frac[col].to_numpy()
-    ax.set(ylim=(0, 1), xlabel='Kích thước mặt trên ảnh gốc (px)',
-           ylabel='Tỷ lệ mặt được phát hiện')
+    ax.set(ylim=(0, 1), xlabel='Kích thước mặt trên ảnh đầu vào 640 (px)',
+           ylabel='Tỷ lệ trong số mặt được phát hiện')
     ax.set_title('Mức FPN nào phát hiện khuôn mặt?', loc='left')
     ax.legend(frameon=False, loc='upper left', bbox_to_anchor=(1, 1))
     S.save(fig, osp.join(out, f'{args.tag}_level_by_size.png'))

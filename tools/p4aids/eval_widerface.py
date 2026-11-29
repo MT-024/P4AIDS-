@@ -35,7 +35,9 @@ def parse_args():
 
 
 def load_npz(tag):
-    z = np.load(osp.join(C.ROOT, 'work_dirs', 'p4aids_preds', f'{tag}.npz'))
+    with np.load(osp.join(C.ROOT, 'work_dirs', 'p4aids_preds',
+                          f'{tag}.npz')) as npz:
+        z = {k: npz[k] for k in npz.files}  # decompress each array once
     ends = np.cumsum(z['counts'])
     pred = {}
     for name, s, e in zip(z['names'], ends - z['counts'], ends):
