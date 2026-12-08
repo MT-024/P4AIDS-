@@ -222,7 +222,7 @@ def main():
             '× (1 + 0,5t): đầu ưu tiên định vị, cuối ưu tiên điểm'),
            ('purple', 'CIoU thay DIoU', 'Phạt thêm chênh lệch tỉ lệ khung '
             'hình giữa hộp dự đoán và nhãn'),
-           ('red', 'Lịch học cosine', 'Warm-up 1.500 bước rồi giảm theo '
+           ('red', 'Learning rate schedule', 'Warm-up 1.500 bước rồi giảm theo '
             'cosine xuống 1% lr ban đầu'))
     b.text(600, 0, 1160, 'Biến thể V26: đổi 4 thành phần huấn luyện', 32,
            True, color=NAVY)
